@@ -316,7 +316,7 @@ export default function App() {
           <img
             src="/app-icon.png"
             alt="YTT Maker"
-            className="w-7 h-7 rounded-lg object-cover border border-slate-200 dark:border-slate-700"
+            className="w-7 h-7 object-contain shrink-0"
           />
           <span>YTT Maker</span>
         </button>

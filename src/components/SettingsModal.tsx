@@ -59,7 +59,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <img
             src="/app-icon.png"
             alt="YTT Maker app icon"
-            className="w-16 h-16 rounded-2xl border border-slate-200 dark:border-slate-700 object-cover shrink-0 shadow-lg"
+            className="w-16 h-16 object-contain shrink-0 drop-shadow-lg"
           />
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
