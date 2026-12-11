@@ -12,17 +12,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
+          node-version: '22'
 
-      - name: Setup Java 17
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
@@ -34,7 +33,7 @@ jobs:
 
       - name: Initialize Capacitor Android project
         run: |
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-save @capacitor/core@^7.0.0 @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0
           if [ ! -d "android" ]; then
             npx cap add android
           fi
@@ -63,12 +62,13 @@ jobs:
               subprocess.run(["convert", src_icon, "-resize", f"{px}x{px}", os.path.join(out_dir, fname)], check=True)
 
           gradle_path = "android/app/build.gradle"
-          with open(gradle_path, "r") as f:
-            g = f.read()
-          g = re.sub(r'versionCode\s+\d+', 'versionCode 1', g)
-          g = re.sub(r'versionName\s+"[^"]+"', 'versionName "0.1.0"', g)
-          with open(gradle_path, "w") as f:
-            f.write(g)
+          if os.path.exists(gradle_path):
+            with open(gradle_path, "r") as f:
+              g = f.read()
+            g = re.sub(r'versionCode\s+\d+', 'versionCode 1', g)
+            g = re.sub(r'versionName\s+"[^"]+"', 'versionName "0.1.0"', g)
+            with open(gradle_path, "w") as f:
+              f.write(g)
           EOF
 
       - name: Build Debug APK
