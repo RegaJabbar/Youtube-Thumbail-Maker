@@ -2,8 +2,11 @@ import { LUT_PRESETS } from '../core/catalog';
 import { PixelMetrics } from '../core/ctrAnalyzer';
 import {
   AdjustmentLayer,
+  ChecklistLayer,
   ColorBlindMode,
+  DeviceFrameLayer,
   DrawingLayer,
+  GamingBadgeLayer,
   ImageAdjustments,
   ImageLayer,
   Layer,
@@ -34,9 +37,11 @@ export function loadImageCached(src: string): Promise<HTMLImageElement | null> {
 }
 
 export async function preloadProjectImages(project: ThumbnailProject): Promise<void> {
-  const urls = project.layers
-    .filter((l): l is ImageLayer => l.type === 'image')
-    .map((l) => l.src);
+  const urls: string[] = [];
+  for (const l of project.layers) {
+    if (l.type === 'image' && l.src) urls.push(l.src);
+    if (l.type === 'device' && l.screenSrc) urls.push(l.screenSrc);
+  }
   await Promise.all(urls.map(loadImageCached));
 }
 
@@ -656,6 +661,341 @@ function drawAdjustmentLayer(ctx: CanvasRenderingContext2D, layer: AdjustmentLay
   ctx.restore();
 }
 
+function drawBadgeVectorIcon(
+  ctx: CanvasRenderingContext2D,
+  icon: GamingBadgeLayer['icon'],
+  cx: number,
+  cy: number,
+  size: number,
+  accentColor: string
+): void {
+  if (icon === 'none') return;
+  ctx.save();
+  ctx.translate(cx, cy);
+  const r = size * 0.45;
+  if (icon === 'android') {
+    // Signature green Android head
+    ctx.fillStyle = '#84CC16';
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(1.5, size * 0.06);
+    ctx.beginPath();
+    ctx.arc(0, size * 0.08, r * 0.85, Math.PI, 0, false);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Antennae
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.45, -r * 0.55);
+    ctx.lineTo(-r * 0.72, -r * 0.95);
+    ctx.moveTo(r * 0.45, -r * 0.55);
+    ctx.lineTo(r * 0.72, -r * 0.95);
+    ctx.stroke();
+    // Eyes
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(-r * 0.32, -r * 0.25, r * 0.11, 0, Math.PI * 2);
+    ctx.arc(r * 0.32, -r * 0.25, r * 0.11, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (icon === 'fps') {
+    // Speedometer dial
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = Math.max(2, size * 0.1);
+    ctx.beginPath();
+    ctx.arc(0, r * 0.15, r * 0.85, Math.PI * 0.85, Math.PI * 2.15, false);
+    ctx.stroke();
+    ctx.strokeStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.15);
+    ctx.lineTo(r * 0.55, -r * 0.45);
+    ctx.stroke();
+  } else if (icon === 'switch') {
+    ctx.fillStyle = '#EF4444';
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.85, -r * 0.85, r * 0.72, r * 1.7, r * 0.28);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.roundRect(r * 0.13, -r * 0.85, r * 0.72, r * 1.7, r * 0.28);
+    ctx.fill();
+  } else if (icon === 'xbox') {
+    ctx.fillStyle = '#22C55E';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.88, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(2, size * 0.1);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.48, -r * 0.48);
+    ctx.lineTo(r * 0.48, r * 0.48);
+    ctx.moveTo(r * 0.48, -r * 0.48);
+    ctx.lineTo(-r * 0.48, r * 0.48);
+    ctx.stroke();
+  } else if (icon === 'pc' || icon === 'gamehub' || icon === 'redmagic') {
+    ctx.fillStyle = icon === 'redmagic' ? '#E11D48' : icon === 'gamehub' ? '#38BDF8' : '#FACC15';
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.88, -r * 0.65, r * 1.76, r * 1.2, 5);
+    ctx.fill();
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.65, -r * 0.44, r * 1.3, r * 0.76, 3);
+    ctx.fill();
+    ctx.fillStyle = accentColor;
+    ctx.fillRect(-r * 0.35, r * 0.65, r * 0.7, r * 0.18);
+  } else {
+    // Flame / Trophy accent
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.9);
+    ctx.lineTo(r * 0.6, r * 0.1);
+    ctx.lineTo(0, r * 0.85);
+    ctx.lineTo(-r * 0.6, r * 0.1);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawGamingBadgeLayer(ctx: CanvasRenderingContext2D, layer: GamingBadgeLayer): void {
+  const { width: w, height: h } = layer;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.65)';
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 5;
+
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, layer.bgColor);
+  grad.addColorStop(1, layer.bgColorEnd || layer.bgColor);
+
+  ctx.beginPath();
+  if (layer.variant === 'ribbon') {
+    const slant = Math.min(24, w * 0.07);
+    ctx.moveTo(slant, 0);
+    ctx.lineTo(w, 0);
+    ctx.lineTo(w - slant, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+  } else if (layer.variant === 'tag') {
+    ctx.roundRect(0, 0, w, h, 10);
+  } else {
+    ctx.roundRect(0, 0, w, h, Math.min(h * 0.45, 28));
+  }
+
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+
+  if (layer.borderColor && layer.borderColor !== 'transparent') {
+    ctx.lineWidth = Math.max(2, Math.min(5, h * 0.06));
+    ctx.strokeStyle = layer.borderColor;
+    ctx.stroke();
+  }
+
+  const hasIcon = layer.icon !== 'none';
+  const iconSize = Math.min(h * 0.66, 46);
+  const iconCx = hasIcon ? iconSize * 0.85 : 0;
+  if (hasIcon) {
+    drawBadgeVectorIcon(ctx, layer.icon, iconCx, h / 2, iconSize, layer.textColor);
+  }
+
+  const textLeft = hasIcon ? iconCx + iconSize * 0.62 : 16;
+  const textAreaW = Math.max(40, w - textLeft - 14);
+
+  ctx.fillStyle = layer.textColor;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = hasIcon ? 'left' : 'center';
+  const textX = hasIcon ? textLeft : w / 2;
+
+  if (layer.subLabel) {
+    const mainSize = Math.max(14, Math.round(h * 0.38));
+    const subSize = Math.max(11, Math.round(h * 0.24));
+    ctx.font = `900 ${mainSize}px Impact, "Oswald", "Arial Narrow Bold", sans-serif`;
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.lineWidth = Math.max(2, mainSize * 0.14);
+    ctx.lineJoin = 'round';
+    ctx.strokeText(layer.label, textX, h * 0.36, textAreaW);
+    ctx.fillText(layer.label, textX, h * 0.36, textAreaW);
+
+    ctx.font = `800 ${subSize}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeText(layer.subLabel, textX, h * 0.72, textAreaW);
+    ctx.fillText(layer.subLabel, textX, h * 0.72, textAreaW);
+  } else {
+    const mainSize = Math.max(16, Math.round(h * 0.46));
+    ctx.font = `900 ${mainSize}px Impact, "Oswald", "Arial Narrow Bold", sans-serif`;
+    ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+    ctx.lineWidth = Math.max(2, mainSize * 0.14);
+    ctx.lineJoin = 'round';
+    ctx.strokeText(layer.label, textX, h / 2 + 1, textAreaW);
+    ctx.fillText(layer.label, textX, h / 2 + 1, textAreaW);
+  }
+  ctx.restore();
+}
+
+function drawChecklistLayer(ctx: CanvasRenderingContext2D, layer: ChecklistLayer): void {
+  const { width: w, height: h, items } = layer;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.65)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+
+  ctx.beginPath();
+  ctx.roundRect(0, 0, w, h, 16);
+  ctx.fillStyle = layer.bgColor;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  if (layer.borderColor && layer.borderColor !== 'transparent') {
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = layer.borderColor;
+    ctx.stroke();
+  }
+
+  const padX = 18;
+  const padY = 14;
+  let yCursor = padY;
+  if (layer.title) {
+    const titleSize = Math.max(14, Math.round(h * 0.11));
+    ctx.font = `900 ${titleSize}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillStyle = '#FACC15';
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.fillText(layer.title.toUpperCase(), padX, yCursor, w - padX * 2);
+    yCursor += titleSize + 10;
+  }
+
+  const list = items.length > 0 ? items : ['Smooth Gameplay', '60FPS', 'High Graphics'];
+  const rowSpace = Math.max(24, (h - yCursor - padY) / list.length);
+  const fontSize = Math.max(14, Math.min(30, Math.round(rowSpace * 0.56)));
+  const checkR = Math.max(8, Math.round(fontSize * 0.44));
+
+  list.forEach((line, idx) => {
+    const cy = yCursor + idx * rowSpace + rowSpace / 2;
+    const cx = padX + checkR;
+    // Green checkmark circle
+    ctx.fillStyle = layer.checkColor;
+    ctx.beginPath();
+    ctx.arc(cx, cy, checkR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = Math.max(2, checkR * 0.28);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - checkR * 0.42, cy + checkR * 0.05);
+    ctx.lineTo(cx - checkR * 0.1, cy + checkR * 0.36);
+    ctx.lineTo(cx + checkR * 0.48, cy - checkR * 0.32);
+    ctx.stroke();
+
+    ctx.font = `800 ${fontSize}px "Plus Jakarta Sans", "Arial", sans-serif`;
+    ctx.fillStyle = layer.textColor;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.lineWidth = 3;
+    ctx.strokeText(line, cx + checkR + 12, cy + 1, w - (cx + checkR + 24));
+    ctx.fillText(line, cx + checkR + 12, cy + 1, w - (cx + checkR + 24));
+  });
+
+  ctx.restore();
+}
+
+function drawDeviceFrameLayer(ctx: CanvasRenderingContext2D, layer: DeviceFrameLayer): void {
+  const { width: w, height: h, frameStyle } = layer;
+  ctx.save();
+  ctx.shadowColor = layer.glowColor || 'rgba(56,189,248,0.5)';
+  ctx.shadowBlur = 24;
+
+  const outerRadius = frameStyle === 'handheld-console' ? 32 : 22;
+  const sideGrip = frameStyle === 'handheld-console' ? w * 0.12 : w * 0.035;
+  const padY = h * 0.06;
+
+  // Device outer body
+  ctx.beginPath();
+  ctx.roundRect(0, 0, w, h, outerRadius);
+  ctx.fillStyle = layer.bezelColor || '#0F172A';
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#475569';
+  ctx.stroke();
+
+  // Redmagic shoulder/accent bars
+  if (frameStyle === 'redmagic-tablet') {
+    ctx.fillStyle = '#E11D48';
+    ctx.fillRect(w * 0.16, 0, w * 0.14, 5);
+    ctx.fillRect(w * 0.7, 0, w * 0.14, 5);
+  } else if (frameStyle === 'handheld-console') {
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.roundRect(0, 0, sideGrip * 0.88, h, [outerRadius, 0, 0, outerRadius]);
+    ctx.fill();
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.roundRect(w - sideGrip * 0.88, 0, sideGrip * 0.88, h, [0, outerRadius, outerRadius, 0]);
+    ctx.fill();
+  }
+
+  // Screen interior
+  const sx = sideGrip;
+  const sy = padY;
+  const sw = w - sideGrip * 2;
+  const sh = h - padY * 2;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(sx, sy, sw, sh, 12);
+  ctx.clip();
+
+  const screenImg = imageCache.get(layer.screenSrc);
+  if (screenImg && screenImg.complete && screenImg.naturalWidth > 0) {
+    const imgRatio = screenImg.naturalWidth / screenImg.naturalHeight;
+    const scrRatio = sw / sh;
+    let cx = 0, cy = 0, cw = screenImg.naturalWidth, ch = screenImg.naturalHeight;
+    if (imgRatio > scrRatio) {
+      cw = ch * scrRatio;
+      cx = (screenImg.naturalWidth - cw) / 2;
+    } else {
+      ch = cw / scrRatio;
+      cy = (screenImg.naturalHeight - ch) / 2;
+    }
+    ctx.drawImage(screenImg, cx, cy, cw, ch, sx, sy, sw, sh);
+  } else {
+    const g = ctx.createLinearGradient(sx, sy, sx + sw, sy + sh);
+    g.addColorStop(0, '#0F172A');
+    g.addColorStop(1, '#1E293B');
+    ctx.fillStyle = g;
+    ctx.fillRect(sx, sy, sw, sh);
+  }
+
+  // Subtle glass reflection diagonal
+  const shine = ctx.createLinearGradient(sx, sy, sx + sw * 0.6, sy + sh * 0.6);
+  shine.addColorStop(0, 'rgba(255,255,255,0.16)');
+  shine.addColorStop(0.5, 'rgba(255,255,255,0)');
+  ctx.fillStyle = shine;
+  ctx.fillRect(sx, sy, sw, sh);
+
+  if (layer.fpsOverlay) {
+    ctx.fillStyle = 'rgba(0,0,0,0.78)';
+    ctx.beginPath();
+    ctx.roundRect(sx + 10, sy + 10, Math.min(115, sw * 0.4), 26, 6);
+    ctx.fill();
+    ctx.fillStyle = '#4ADE80';
+    ctx.font = '800 14px "JetBrains Mono", monospace';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(layer.fpsOverlay, sx + 18, sy + 23);
+  }
+
+  ctx.restore();
+  ctx.restore();
+}
+
 export type HandleKind = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'rotate';
 
 export function getLayerHandles(layer: Layer): Array<{ kind: HandleKind; x: number; y: number }> {
@@ -681,6 +1021,7 @@ export interface RenderOptions {
   selectedLayerIds?: string[];
   transparentBackground?: boolean;
   durationBadge?: string;
+  snapGuide?: { x: boolean; y: boolean };
 }
 
 export function renderProjectToCanvas(
@@ -737,6 +1078,9 @@ export function renderProjectToCanvas(
     else if (layer.type === 'text') drawTextLayer(ctx, layer);
     else if (layer.type === 'shape') drawShapeLayer(ctx, layer);
     else if (layer.type === 'sticker') drawStickerLayer(ctx, layer);
+    else if (layer.type === 'badge') drawGamingBadgeLayer(ctx, layer);
+    else if (layer.type === 'checklist') drawChecklistLayer(ctx, layer);
+    else if (layer.type === 'device') drawDeviceFrameLayer(ctx, layer);
     else if (layer.type === 'drawing') drawDrawingLayer(ctx, layer);
     else if (layer.type === 'adjustment') drawAdjustmentLayer(ctx, layer);
 
@@ -828,6 +1172,27 @@ export function renderProjectToCanvas(
     ctx.fillRect(0, h - 10, w * 0.62, 10);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
     ctx.fillRect(w * 0.62, h - 10, w * 0.38, 10);
+    ctx.restore();
+  }
+
+  // Smart center snap crosshairs while dragging
+  if (options.snapGuide && (options.snapGuide.x || options.snapGuide.y)) {
+    ctx.save();
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    if (options.snapGuide.x) {
+      ctx.beginPath();
+      ctx.moveTo(w / 2, 0);
+      ctx.lineTo(w / 2, h);
+      ctx.stroke();
+    }
+    if (options.snapGuide.y) {
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 

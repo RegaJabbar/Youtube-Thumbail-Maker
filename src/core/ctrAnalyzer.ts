@@ -60,7 +60,10 @@ export function analyzeThumbnailCtr(
   const visibleLayers = project.layers.filter((l) => l.visible);
   const textLayers = visibleLayers.filter((l): l is TextLayer => l.type === 'text');
   const imageLayers = visibleLayers.filter((l) => l.type === 'image');
-  const visualAccents = visibleLayers.filter((l) => l.type === 'shape' || l.type === 'sticker');
+  const deviceLayers = visibleLayers.filter((l) => l.type === 'device');
+  const visualAccents = visibleLayers.filter(
+    (l) => l.type === 'shape' || l.type === 'sticker' || l.type === 'badge' || l.type === 'checklist'
+  );
 
   const suggestions: CtrAnalysisResult['suggestions'] = [];
 
@@ -82,15 +85,15 @@ export function analyzeThumbnailCtr(
     const maxFontRatio = Math.max(...textLayers.map((t) => t.fontSize / project.canvasHeight));
     const hasOutlineOrShadow = textLayers.some((t) => t.strokeWidth >= 3 || t.shadowBlur >= 8);
 
-    if (totalWords <= 5) {
+    if (totalWords <= 6) {
       readability += 22;
-    } else if (totalWords <= 8) {
+    } else if (totalWords <= 10) {
       readability += 8;
       suggestions.push({
         id: 'wordy',
         severity: 'medium',
         title: `Trim headline words (${totalWords} words)`,
-        detail: 'Thumbnails at 168×94 mobile scale read best with 5 words or fewer.',
+        detail: 'Thumbnails at 168×94 mobile scale read best with 5–6 words or fewer.',
       });
     } else {
       readability -= 18;
@@ -155,20 +158,30 @@ export function analyzeThumbnailCtr(
 
   // 3. Composition & Subject focus
   let composition = 58;
-  const hasPrimaryImage = imageLayers.some(
-    (img) => img.width * img.height >= project.canvasWidth * project.canvasHeight * 0.14
-  );
-  if (hasPrimaryImage) composition += 22;
-  const hasOutlineCutout = imageLayers.some((img) => img.cutoutOutline?.enabled);
+  const hasPrimaryHero =
+    imageLayers.some((img) => img.width * img.height >= project.canvasWidth * project.canvasHeight * 0.14) ||
+    deviceLayers.some((dev) => dev.width * dev.height >= project.canvasWidth * project.canvasHeight * 0.14);
+  if (hasPrimaryHero) composition += 22;
+  const hasOutlineCutout = imageLayers.some((img) => img.cutoutOutline?.enabled) || deviceLayers.length > 0;
   if (hasOutlineCutout) composition += 12;
-  if (visualAccents.length >= 1 && visualAccents.length <= 4) composition += 10;
+  if (visualAccents.length >= 1 && visualAccents.length <= 5) composition += 10;
   composition = clamp(Math.round(composition), 20, 100);
 
   // 4. Emotion & Focal anchor
   let emotionAndFocus = 60;
-  if (textLayers.some((t) => /[!?$%]|\d/.test(t.text))) emotionAndFocus += 16;
-  if (imageLayers.length >= 1) emotionAndFocus += 14;
-  if (visualAccents.some((a) => a.type === 'shape' && a.shapeKind.includes('arrow'))) emotionAndFocus += 10;
+  if (
+    textLayers.some((t) => /[!?$%]|\d/.test(t.text)) ||
+    visibleLayers.some((l) => l.type === 'badge' && /60|FPS|PORT|ANDROID|GAMEHUB/i.test(l.label))
+  ) {
+    emotionAndFocus += 16;
+  }
+  if (imageLayers.length >= 1 || deviceLayers.length >= 1) emotionAndFocus += 14;
+  if (
+    visualAccents.some((a) => a.type === 'shape' && a.shapeKind.includes('arrow')) ||
+    visibleLayers.some((l) => l.type === 'checklist')
+  ) {
+    emotionAndFocus += 10;
+  }
   emotionAndFocus = clamp(Math.round(emotionAndFocus), 25, 100);
 
   // 5. Clutter control
@@ -193,7 +206,7 @@ export function analyzeThumbnailCtr(
     suggestions.push({
       id: 'safe-zone',
       severity: 'high',
-      title: 'Text or sticker overlaps YouTube timestamp badge',
+      title: 'Text or badge overlaps YouTube timestamp zone',
       detail: `Bottom-right corner covers ${collidingSafeZone.map((c) => c.name).join(', ')}. Move it upward or left.`,
       fixAction: 'move-out-of-safezone',
     });
@@ -204,7 +217,7 @@ export function analyzeThumbnailCtr(
       id: 'all-good',
       severity: 'good',
       title: 'Strong contrast, hierarchy, and safe-zone clearance',
-      detail: 'Test an alternate hook color in the A/B Maker to validate mobile feed pop.',
+      detail: 'Test an alternate hook color in YouTube Preview to validate feed pop.',
     });
   }
 

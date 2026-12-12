@@ -61,4 +61,10 @@ test('youtubeGamingDb parses URLs, matches offline packs, and generates EN/KU AI
   assert.equal(kuProj.canvasHeight, 720);
   assert.ok(kuProj.layers.some((l) => l.type === 'text' && l.rtl === true));
   assert.ok(kuProj.layers.some((l) => l.type === 'image'));
+  assert.ok(kuProj.layers.some((l) => l.type === 'badge'));
+  assert.ok(kuProj.layers.some((l) => l.type === 'checklist'));
+  assert.ok(kuProj.layers.some((l) => l.type === 'device'));
+  assert.ok(TEMPLATE_GALLERY.some((t) => t.layers.some((l) => l.type === 'badge')));
+  assert.ok(TEMPLATE_GALLERY.some((t) => t.layers.some((l) => l.type === 'checklist')));
+  assert.ok(TEMPLATE_GALLERY.some((t) => t.layers.some((l) => l.type === 'device')));
 });

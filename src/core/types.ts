@@ -1,4 +1,4 @@
-export type AppView = 'projects' | 'templates' | 'editor' | 'ctr' | 'brand' | 'settings';
+export type AppView = 'studio' | 'blueprints' | 'preview' | 'settings';
 
 export type NicheCategory =
   | 'All'
@@ -28,7 +28,60 @@ export type ColorBlindMode = 'none' | 'protanopia' | 'deuteranopia' | 'tritanopi
 
 export type CalendarStatus = 'idea' | 'drafting' | 'ready' | 'published';
 
-export type LayerType = 'image' | 'text' | 'shape' | 'sticker' | 'drawing' | 'adjustment' | 'group';
+export type LayerType =
+  | 'image'
+  | 'text'
+  | 'shape'
+  | 'sticker'
+  | 'badge'
+  | 'checklist'
+  | 'device'
+  | 'drawing'
+  | 'adjustment'
+  | 'group';
+
+export type GamingBadgeIcon =
+  | 'android'
+  | 'fps'
+  | 'switch'
+  | 'xbox'
+  | 'pc'
+  | 'gamehub'
+  | 'redmagic'
+  | 'fire'
+  | 'trophy'
+  | 'none';
+
+export interface GamingBadgeLayer extends BaseLayer {
+  type: 'badge';
+  label: string;
+  subLabel?: string;
+  icon: GamingBadgeIcon;
+  bgColor: string;
+  bgColorEnd?: string;
+  textColor: string;
+  borderColor: string;
+  variant: 'pill' | 'ribbon' | 'tag' | 'fps-gauge';
+}
+
+export interface ChecklistLayer extends BaseLayer {
+  type: 'checklist';
+  title?: string;
+  items: string[];
+  bgColor: string;
+  checkColor: string;
+  textColor: string;
+  borderColor: string;
+}
+
+export interface DeviceFrameLayer extends BaseLayer {
+  type: 'device';
+  frameStyle: 'redmagic-tablet' | 'android-phone' | 'handheld-console';
+  screenSrc: string;
+  bezelColor: string;
+  glowColor: string;
+  fpsOverlay?: string;
+}
 
 export interface ImageAdjustments {
   brightness: number; // -100 to 100
@@ -206,6 +259,9 @@ export type Layer =
   | TextLayer
   | ShapeLayer
   | StickerLayer
+  | GamingBadgeLayer
+  | ChecklistLayer
+  | DeviceFrameLayer
   | DrawingLayer
   | AdjustmentLayer
   | GroupLayer;
